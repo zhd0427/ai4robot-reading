@@ -10,7 +10,7 @@
 
 ## 已完成验证
 
-- `node --test tests/pages.test.mjs`：本地自动化测试，最终结果在部署记录中补充。
+- `node --test tests/pages.test.mjs`：12 项通过，0 失败，0 跳过；部署后再次运行结果相同。
 - `node --check docs/app.mjs` 和 `node --check docs/core.mjs`：通过。
 - 真实 HTTP GET：OpenAlex 检索、Crossref 检索均返回 HTTP 200，响应含 `Access-Control-Allow-Origin: *`。
 - arXiv 官方 API 返回三篇真实元数据：2303.04137、2406.09246、2307.15818；采集日期记录在 `docs/papers.json`。
@@ -27,4 +27,10 @@
 
 ## 部署记录
 
-待 GitHub Pages 构建及公网 HTTP 验证完成后更新。
+- 公开仓库：https://github.com/zhd0427/ai4robot-reading
+- 已上线地址：https://zhd0427.github.io/ai4robot-reading/
+- 发布内容提交：`2c761aaee168b04f4b39cc2a93cd6b160bcb1a5c`。
+- GitHub Pages 配置：`main` 分支的 `/docs`；官方 Pages API 与最新构建 API 均返回 `built`，构建对应上述提交，无构建错误。
+- 构建更新时间：2026-12-08 23:04:24（北京时间；API 原始时间 `2026-12-08T15:04:24Z`）。
+- 公网真实 HTTP 检查：首页、`style.css`、`core.mjs`、`app.mjs`、`papers.json` 全部返回 200。HTML/CSS/JSON 类型正确，两个 `.mjs` 返回 `text/javascript`。
+- 本记录更新仅补充验收证据；真实浏览器交互、真实模型调用和 Zotero 导入仍受上述验收边界限制。
