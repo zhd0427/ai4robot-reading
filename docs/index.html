@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="检索机器人论文，理解研究问题与方法，导入 Zotero 精读，保存自己的理解。">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openalex.org https://api.crossref.org https://api.deepseek.com; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>AI4Robot · 论文阅读</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./">AI4Robot <span>论文阅读</span></a>
+    <a href="https://github.com/zhd0427/ai4robot-reading" target="_blank" rel="noopener noreferrer">GitHub 源码 ↗</a>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">从找到论文，到形成自己的理解</p>
+      <h1>把论文读成自己的知识。</h1>
+      <p>先看摘要与方法，再到 Zotero 精读，最后记下你的判断和证据。</p>
+    </section>
+    <section class="search-section" aria-label="检索论文">
+      <form id="search-form">
+        <label class="sr-only" for="query">论文关键词</label>
+        <input id="query" type="search" maxlength="160" placeholder="搜索论文，例如 robot manipulation" required>
+        <label class="sr-only" for="source">文献来源</label>
+        <select id="source"><option value="openalex">OpenAlex</option><option value="crossref">Crossref</option></select>
+        <button id="search-button" type="submit" class="primary">检索论文</button>
+        <button id="examples" type="button">示例论文</button>
+      </form>
+      <p class="hint">在线检索直接访问所选文献源；来源没有摘要时会明确提示。<a href="https://arxiv.org/search/?searchtype=all&amp;query=robotics" target="_blank" rel="noopener noreferrer">到 arXiv 检索 ↗</a></p>
+      <p id="search-status" role="status" aria-live="polite">正在加载已核实的公开示例……</p>
+    </section>
+    <div class="workspace">
+      <aside class="library" aria-label="论文列表">
+        <div class="list-heading"><h2>论文</h2><span id="paper-count">0 篇</span></div>
+        <div id="paper-list"></div>
+      </aside>
+      <article id="paper-detail" hidden>
+        <div class="paper-meta" id="paper-meta"></div>
+        <h2 id="paper-title"></h2>
+        <p id="paper-authors" class="hint"></p>
+        <p id="overview" class="overview"></p>
+        <div class="actions">
+          <a id="original" class="button primary" target="_blank" rel="noopener noreferrer">打开原文 ↗</a>
+          <a id="pdf-link" class="button" target="_blank" rel="noopener noreferrer" hidden>PDF ↗</a>
+          <button id="download-ris" type="button">导入 Zotero · RIS</button>
+        </div>
+        <p class="hint">下载 RIS 后，在 Zotero 中选择「文件 → 导入」，确认目标分类。PDF 可在原文页面用 Zotero Connector 保存。</p>
+        <details class="abstract-section"><summary>来源摘要</summary><p id="abstract"></p></details>
+
+        <section class="reading-section" aria-labelledby="ai-heading">
+          <div class="section-heading"><h3 id="ai-heading">先理解问题与方法</h3><button id="analyze" type="button" class="primary">AI 分析</button></div>
+          <p class="hint">分析依据公开标题和摘要，不代表全文精读结论。点击后才向 DeepSeek 发送，需在下方填写你自己的 API Key。</p>
+          <p id="ai-status" role="status" aria-live="polite"></p>
+          <div id="analysis-result" hidden>
+            <p class="hint">AI 生成 · 依据标题与摘要 · 请回到原文核实</p>
+            <h4>一句话理解</h4><p id="ai-overview"></p>
+            <div class="two-column"><div><h4>研究问题</h4><p id="ai-problem"></p></div><div><h4>解决方法</h4><p id="ai-method"></p></div></div>
+            <h4>方法示意</h4><div id="flow" class="flow"></div><p id="figure" class="hint"></p>
+          </div>
+          <details id="model-settings">
+            <summary>配置 DeepSeek / 复制分析提示词</summary>
+            <div class="settings-grid">
+              <label>DeepSeek API Key<input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="只在本页内存中使用"></label>
+              <label>模型<select id="model"><option>deepseek-flash</option><option>deepseek-v4-pro</option></select></label>
+            </div>
+            <p class="hint">请求直达 api.deepseek.com，密钥不写入浏览器存储或 GitHub。不需要 API 时，可把下方提示词复制到常用 AI 工具。</p>
+            <textarea id="prompt" rows="7" readonly aria-label="论文分析提示词"></textarea>
+            <button id="copy-prompt" type="button">复制提示词</button><span id="copy-status" role="status"></span>
+          </details>
+        </section>
+
+        <section class="reading-section" aria-labelledby="notes-heading">
+          <div class="section-heading"><h3 id="notes-heading">留下自己的理解</h3><button id="download-note" type="button">导出 Markdown</button></div>
+          <p class="hint">笔记仅保存在当前浏览器，不上传服务器。清理浏览器数据会丢失，请及时导出。</p>
+          <form id="note-form">
+            <div class="two-column">
+              <label>这篇论文在解决什么问题？<textarea id="note-problem" rows="3" maxlength="12000" placeholder="用自己的话概括研究问题"></textarea></label>
+              <label>方法为什么可能有效？<textarea id="note-method" rows="3" maxlength="12000" placeholder="写下你理解的方法与前提"></textarea></label>
+              <label>我的判断与关联<textarea id="note-judgment" rows="3" maxlength="12000" placeholder="与自己的研究、论文或复现任务的联系"></textarea></label>
+              <label>证据与待验证问题<textarea id="note-evidence" rows="3" maxlength="12000" placeholder="原文页码、实验结果、疑问或 Zotero 条目链接"></textarea></label>
+            </div>
+            <button type="submit">保存到本浏览器</button><span id="note-status" role="status"></span>
+          </form>
+        </section>
+      </article>
+    </div>
+    <noscript>请启用 JavaScript 使用检索与笔记功能。源码与 Python 版本可在 GitHub 下载。</noscript>
+  </main>
+  <footer>AI4Robot · GitHub Pages 公开阅读沙盒 <span>论文源和 AI 接口的可用性、额度由相应服务决定。</span></footer>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
