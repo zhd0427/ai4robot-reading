@@ -1,0 +1,48 @@
+{
+  "Manipulation": [
+    "manipulation",
+    "manipulator"
+  ],
+  "VLA": [
+    "vision-language-action",
+    "vision language action",
+    "vla"
+  ],
+  "IL": [
+    "imitation learning",
+    "behavior cloning",
+    "behaviour cloning"
+  ],
+  "RL": [
+    "reinforcement learning"
+  ],
+  "World Models": [
+    "world model"
+  ],
+  "SLAM/Nav2": [
+    "slam",
+    "navigation",
+    "nav2"
+  ],
+  "Sim-to-Real": [
+    "sim-to-real",
+    "sim2real",
+    "sim to real"
+  ],
+  "农业机器人": [
+    "agricultural robot",
+    "agriculture",
+    "harvesting",
+    "fruit picking"
+  ],
+  "感知": [
+    "perception",
+    "depth estimation",
+    "object detection"
+  ],
+  "灵巧抓取": [
+    "dexterous",
+    "grasping",
+    "grasp"
+  ]
+}

@@ -3,12 +3,17 @@ from io import BytesIO
 from dataclasses import dataclass, field
 import json
 import os
+from contextvars import ContextVar
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 MAX_PDF = 20 * 1024 * 1024
 MAX_PAGES = 300
 TEMPLATE = """研究问题、核心方法与创新、公式及变量、输入与输出、训练、评测、局限、对应代码、RTX 5070 Ti 与 R1 Pro 复现建议。"""
+_session_model = ContextVar("ai4robot_model", default=None)
+
+def set_session_model(config):
+    _session_model.set(config)
 
 def pages(data, first, last, *, clip_to_document=False):
     if len(data) > MAX_PDF or not data.startswith(b"%PDF-"):
@@ -50,6 +55,11 @@ class ModelConfig:
     key: str = field(default="", repr=False)
 
 def endpoint(config=None):
+    from services.cloud_runtime import is_public, provider_allowed
+    if config is None and is_public():
+        config = _session_model.get()
+        if config is None:
+            return None
     if config is None:
         if os.environ.get("AI4ROBOT_LLM_ENABLED") != "1":
             return None
@@ -63,12 +73,18 @@ def endpoint(config=None):
     except ValueError:
         return None
     model = config.model.strip()
+    if is_public() and (url.scheme != "https" or not provider_allowed(url.hostname)
+                        or url.port not in (None, 443)):
+        return None
     allowed = url.scheme == "https" or (url.scheme == "http" and url.hostname in ("localhost","127.0.0.1","::1"))
     if not (allowed and url.hostname and model) or url.username or url.password or url.query or url.fragment:
         return None
     return url, model
 
 def summarize(prompt_text, *, consent=False, timeout=30, config=None):
+    from services.cloud_runtime import is_public
+    if config is None and is_public():
+        config = _session_model.get()
     if not consent or not (configured := endpoint(config)):
         raise ValueError("请先配置并启用模型，再确认发送所选内容")
     url, model = configured

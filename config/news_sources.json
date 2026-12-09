@@ -1,0 +1,23 @@
+[
+  {
+    "id": "robot-report",
+    "name": "The Robot Report",
+    "url": "https://www.therobotreport.com/feed/",
+    "enabled": true,
+    "provenance": "媒体报道，原始声明需回查"
+  },
+  {
+    "id": "ieee",
+    "name": "IEEE Spectrum Robotics",
+    "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss",
+    "enabled": true,
+    "provenance": "媒体报道，转载关系未核验"
+  },
+  {
+    "id": "nvidia",
+    "name": "NVIDIA Robotics Blog",
+    "url": "https://developer.nvidia.com/blog/category/robotics/feed/",
+    "enabled": true,
+    "provenance": "企业发布，技术声明未独立核验"
+  }
+]

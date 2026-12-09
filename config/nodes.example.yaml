@@ -1,0 +1,10 @@
+# Future interfaces only. No connections are made by Module 01.
+nodes:
+  - name: ubuntu-gpu
+    type: ssh
+    enabled: false
+    host: ""
+  - name: r1-pro
+    type: robot
+    enabled: false
+    host: ""
