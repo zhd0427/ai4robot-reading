@@ -19,6 +19,9 @@
   padding: 3.65rem clamp(1.15rem, 3vw, 3.45rem) 3rem;
 }
 [data-testid="stSidebar"] { background: var(--lab-side); }
+[data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] [data-testid="stIconMaterial"] {
+  color: #d1e1de;
+}
 [data-testid="stSidebarUserContent"] { padding-top: 1.75rem; }
 [data-testid="stSidebar"] [data-testid="stExpander"] details {
   background: #ffffff;
