@@ -63,19 +63,37 @@ def normalize_doi(value):
     value=re.sub(r'^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)', '',value)
     return value if re.fullmatch(r'10\.\d{4,9}/[^\s<>]+',value) else ''
 
+def source_name(paper_id):
+    if paper_id.startswith("openalex:"):
+        return "OpenAlex"
+    if paper_id.startswith("crossref:"):
+        return "Crossref"
+    return "arXiv"
+
 def save_papers(rows,path=None):
     with closing(sqlite3.connect(migrate(path),timeout=10)) as c, c:
         for row in rows:
             previous=c.execute("SELECT version FROM papers WHERE arxiv_id=?",(row["arxiv_id"],)).fetchone()
             c.execute("INSERT INTO papers (arxiv_id,version,title,authors,summary,published,updated,categories,url,pdf_url) VALUES (:arxiv_id,:version,:title,:authors,:summary,:published,:updated,:categories,:url,:pdf_url) ON CONFLICT(arxiv_id) DO UPDATE SET version=excluded.version,title=excluded.title,authors=excluded.authors,summary=excluded.summary,published=excluded.published,updated=excluded.updated,categories=excluded.categories,url=excluded.url,pdf_url=excluded.pdf_url WHERE excluded.version>=papers.version",row)
-            doi=normalize_doi(row.get('doi',''))
-            if doi and (previous is None or row["version"] >= previous[0]):
-                c.execute("DELETE FROM paper_identifiers WHERE paper_id=? AND kind='doi'",(row["arxiv_id"],))
-                c.execute("INSERT OR IGNORE INTO paper_identifiers VALUES (?, 'doi', ?, ?)",(row['arxiv_id'],doi,row.get('doi','')))
+            if previous is not None and row["version"] < previous[0]:
+                continue
+            ident = row["arxiv_id"]
+            fields = {"doi": normalize_doi(row.get("doi")), "venue": row.get("venue"),
+                      "work_type": row.get("work_type")}
+            for kind, value in fields.items():
+                if not value:
+                    continue
+                evidence = row["doi"] if kind == "doi" else source_name(ident)
+                c.execute("DELETE FROM paper_identifiers WHERE paper_id=? AND kind=?", (ident, kind))
+                c.execute("INSERT INTO paper_identifiers VALUES (?, ?, ?, ?)", (ident, kind, value, evidence))
 def list_papers(path=None):
     with closing(sqlite3.connect(migrate(path))) as c:
         c.row_factory=sqlite3.Row
-        return [dict(x) for x in c.execute("SELECT * FROM papers ORDER BY published DESC")]
+        papers = {row["arxiv_id"]: dict(row) for row in c.execute("SELECT * FROM papers ORDER BY published DESC")}
+        for ident, kind, value in c.execute("SELECT paper_id,kind,value FROM paper_identifiers WHERE kind IN ('venue','work_type')"):
+            if ident in papers:
+                papers[ident][kind] = value
+        return list(papers.values())
 def update_state(ident,favorite,status,notes,path=None):
     if status not in ("待读","阅读中","已读"): raise ValueError("无效状态")
     with closing(sqlite3.connect(migrate(path),timeout=10)) as c, c:
@@ -114,9 +132,11 @@ def related_papers(path=None):
         rows=c.execute("""SELECT a.paper_id AS left_id, b.paper_id AS right_id, a.value AS doi, p.title AS right_title, p.url AS right_url
         FROM paper_identifiers a JOIN paper_identifiers b ON a.kind=b.kind AND a.value=b.value AND a.paper_id<>b.paper_id
         JOIN papers p ON p.arxiv_id=b.paper_id
-        WHERE (a.paper_id LIKE 'openalex:%') <> (b.paper_id LIKE 'openalex:%') ORDER BY b.paper_id""").fetchall()
+        WHERE a.kind='doi' ORDER BY b.paper_id""").fetchall()
         result={}
-        for row in rows: result.setdefault(row['left_id'],[]).append(dict(row))
+        for row in rows:
+            if source_name(row["left_id"]) != source_name(row["right_id"]):
+                result.setdefault(row["left_id"], []).append(dict(row))
         return result
 
 

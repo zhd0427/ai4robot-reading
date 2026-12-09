@@ -1,8 +1,64 @@
 [
   {
+    "id": "miit-cn",
+    "name": "工信部 · 公开栏目",
+    "url": "https://www.miit.gov.cn/RRSdy/index.html",
+    "index": "miit",
+    "region": "国内",
+    "kind": "政府与政策",
+    "robot_only": true,
+    "enabled": true,
+    "provenance": "政府官方栏目；公告、征求意见与正式文件以原文标注为准"
+  },
+  {
+    "id": "beijing-jxj",
+    "name": "北京市经信局 · 新质生产力",
+    "url": "https://jxj.beijing.gov.cn/hyjj/xzscl/",
+    "index": "beijing",
+    "region": "国内",
+    "kind": "政府与政策",
+    "robot_only": true,
+    "enabled": true,
+    "provenance": "地方政府官网，含政策解读和活动发布"
+  },
+  {
+    "id": "sjtu-robotics",
+    "name": "上海交大 · 自主机器人实验室",
+    "url": "https://robotics.sjtu.edu.cn/xyxw.html",
+    "index": "sjtu",
+    "region": "国内",
+    "kind": "高校与科研",
+    "enabled": true,
+    "provenance": "高校实验室官网，论文学术结论以原文为准"
+  },
+  {
+    "id": "sia-robotics",
+    "name": "中科院沈阳自动化所 · 科研动态",
+    "url": "https://sia.cas.cn/xwzx/kydt/",
+    "index": "sia",
+    "region": "国内",
+    "kind": "高校与科研",
+    "robot_only": true,
+    "enabled": true,
+    "provenance": "科研机构官网，科研声明以所引用的论文或报告为准"
+  },
+  {
+    "id": "unitree-cn",
+    "name": "宇树科技 · 新闻中心",
+    "url": "https://www.unitree.com/cn/news/",
+    "index": "unitree",
+    "region": "国内",
+    "kind": "企业与行业",
+    "enabled": true,
+    "provenance": "企业官网，含企业发布与转载媒体报道"
+  },
+  {
     "id": "robot-report",
     "name": "The Robot Report",
     "url": "https://www.therobotreport.com/feed/",
+    "homepage": "https://www.therobotreport.com/",
+    "region": "海外",
+    "kind": "企业与行业",
     "enabled": true,
     "provenance": "媒体报道，原始声明需回查"
   },
@@ -10,6 +66,9 @@
     "id": "ieee",
     "name": "IEEE Spectrum Robotics",
     "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss",
+    "homepage": "https://spectrum.ieee.org/robotics",
+    "region": "海外",
+    "kind": "企业与行业",
     "enabled": true,
     "provenance": "媒体报道，转载关系未核验"
   },
@@ -17,6 +76,9 @@
     "id": "nvidia",
     "name": "NVIDIA Robotics Blog",
     "url": "https://developer.nvidia.com/blog/category/robotics/feed/",
+    "homepage": "https://developer.nvidia.com/blog/category/robotics/",
+    "region": "海外",
+    "kind": "企业与行业",
     "enabled": true,
     "provenance": "企业发布，技术声明未独立核验"
   }

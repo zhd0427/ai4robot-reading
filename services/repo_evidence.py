@@ -4,6 +4,8 @@ import json
 import re
 import urllib.request
 
+from services.reproduction_evidence import hardware_clues
+
 MARKERS = {
     "安装": r"\b(pip install|conda env|uv sync|installation|getting started)\b",
     "数据": r"\b(dataset|datasets|training data)\b",
@@ -29,6 +31,7 @@ def inspect(repo, timeout=10):
         if hit:
             evidence[label] = " ".join(decoded[max(0,hit.start()-32):hit.end()+70].split())
     return dict(repo,readme=repo["url"]+"#readme", evidence=evidence,
+                hardware=hardware_clues(decoded,"仓库 README"),
                 paper_urls=sorted({url.rstrip(".,;:") for url in re.findall(
                     r"https://(?:arxiv\.org/(?:abs|pdf|html)/[\w./-]+|doi\.org/10\.\d{4,9}/[^\s<>()\]]+)",
                     decoded,re.IGNORECASE)})[:20])

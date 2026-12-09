@@ -91,9 +91,11 @@ def ris(paper):
         lines.append("UR  - "+clean(paper["url"]))
     if paper.get("summary"):
         lines.append("AB  - "+clean(paper["summary"]))
-    if not paper["arxiv_id"].startswith("openalex:"):
+    if not paper["arxiv_id"].startswith(("openalex:", "crossref:")):
         lines[0] = "TY  - UNPB"
         lines.append("N1  - arXiv:"+clean(paper["arxiv_id"]))
+    if paper.get("venue"):
+        lines.append("JO  - "+clean(paper["venue"]))
     doi = clean(paper.get("doi"))
     if doi:
         lines.append("DO  - "+doi)

@@ -87,10 +87,12 @@ class CloudTests(unittest.TestCase):
 
     def test_cloud_all_pages_and_two_visitors(self):
         from streamlit.testing.v1 import AppTest
-        pages = ("科研首页", "文献阅读", "PDF 精读", "我的理解", "GitHub 项目", "项目复现",
+        pages = ("科研首页", "文献阅读", "我的理解", "GitHub 项目", "项目复现",
                  "实验管理", "产业新闻", "科研知识库", "科研日报周报", "计算节点管理")
         with patch.dict(os.environ, {"AI4ROBOT_PUBLIC_DATA_ROOT": str(self.root)}):
             app = AppTest.from_file("cloud_app.py").run()
+            self.assertEqual(len(app.sidebar.radio[0].options), len(pages))
+            self.assertNotIn("本地 PDF 精读", app.sidebar.radio[0].options)
             for page in pages:
                 app.sidebar.radio[0].set_value(page).run()
                 self.assertFalse(app.exception, page)

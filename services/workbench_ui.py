@@ -12,22 +12,44 @@ from nodes import ros2_snapshot, ssh_probe
 from services import radar_store, reading, workflow, record_metadata, workbench_theme, summary_ui
 
 def industry():
-    workbench_theme.page_header("发现 · 产业","产业新闻","追踪机器人产业报道，按来源或日期筛选，并收藏值得回看的动态。")
-    sources = {s["id"]:s["name"] for s in rss_collector.sources()}
-    if st.button("刷新公开订阅",type="primary",icon=":material/refresh:"):
+    workbench_theme.page_header("发现","机器人资讯","查看国内外的机器人政策、高校科研和行业动态。")
+    sources = {s["id"]:s for s in rss_collector.sources()}
+    if st.button("刷新资讯",type="primary",icon=":material/refresh:"):
         try:
-            show_results(workflow.collect(news_only=True))
+            with st.spinner("正在采集公开栏目"):
+                run = workflow.collect(news_only=True)
+            failed = sum(status != "成功" for _, status, _, _ in run)
+            with st.expander("本次采集结果", expanded=bool(failed)):
+                show_results(run)
+            st.caption(f"本次 {len(run)-failed}/{len(run)} 个来源成功，获取 {sum(row[2] for row in run)} 条。")
         except RuntimeError as error:
             st.warning(str(error))
+    with st.expander("查看采集来源"):
+        st.caption("综合栏目按机器人相关关键词筛选。每条资讯保留来源；需查全文时请打开原文。")
+        for entry in sources.values():
+            if entry["enabled"]:
+                with st.container(horizontal=True):
+                    st.link_button(entry["name"], entry.get("homepage", entry["url"]))
+                    st.caption(f"{entry.get('region', '未分类')} · {entry.get('kind', '未分类')}")
     with st.container(border=True,key="news-filters"):
-        query_col, source_col, date_col = st.columns([2,1.5,1])
+        query_col, region_col, kind_col = st.columns([2,1,1.3])
         query = query_col.text_input("搜索新闻",placeholder="标题或摘要").strip().casefold()
-        source = source_col.selectbox("来源", ["全部",*sources], format_func=lambda value:sources.get(value,value))
-        days = date_col.selectbox("发布日期", [0,1,7,30],format_func=lambda n:f"最近 {n} 天" if n else "不限")
-        favorites = st.checkbox("仅收藏")
+        region = region_col.selectbox("来源地区", ("全部", "国内", "海外"))
+        kind = kind_col.selectbox("来源类型", ("全部", "政府与政策", "高校与科研", "企业与行业"))
+        with st.expander("更多筛选"):
+            source_col, date_col = st.columns([1.7,1])
+            source = source_col.selectbox("来源", ["全部",*sources],
+                                          format_func=lambda value:sources.get(value,{}).get("name",value))
+            days = date_col.selectbox("发布日期", [0,1,7,30],format_func=lambda n:f"最近 {n} 天" if n else "不限")
+            favorites = st.checkbox("仅收藏")
     now = datetime.now().astimezone()
     matches = []
     for row in radar_store.news():
+        origin = sources.get(row["source"], {})
+        if region != "全部" and origin.get("region") != region:
+            continue
+        if kind != "全部" and origin.get("kind") != kind:
+            continue
         if source != "全部" and row["source"] != source:
             continue
         if favorites and not row["favorite"]:
@@ -44,8 +66,10 @@ def industry():
     summaries = summary_ui.prepare("news",visible,"news")
     for row in visible:
         ident = row["url"]
+        origin = sources.get(row["source"], {})
         with st.container(border=True,key="summary-news-"+ident):
-            summary_ui.heading(row["title"],summaries[ident],sources.get(row["source"],row["source"]),
+            summary_ui.heading(row["title"],summaries[ident],origin.get("name",row["source"]),
+                origin.get("region"),origin.get("kind"),
                 row["category"],(row["published"] or "")[:10],"已收藏" if row["favorite"] else "")
             with st.expander("报道来源与收藏"):
                 st.caption(row["provenance"])
@@ -184,7 +208,10 @@ def fields(kind, current):
         stage = current.get("stage",record_metadata.STAGES[0])
         details["stage"] = st.selectbox("复现阶段",record_metadata.STAGES,index=record_metadata.STAGES.index(stage))
         for name,label in (("repo","仓库 URL"),("commit","Commit 或版本"),("license","许可证"),
-                           ("deps","依赖"),("dataset","数据及权重"),("device","设备"),("metrics","目标与评测指标")):
+                           ("deps","依赖"),("dataset","数据及权重"),
+                           ("device","机器人品牌／型号、末端与传感器"),
+                           ("host","主机 CPU／GPU、内存／显存"),
+                           ("metrics","目标与评测指标")):
             details[name] = st.text_input(label,value=current.get(name,""))
     if kind == "experiment":
         mode = current.get("mode",record_metadata.MODES[0])

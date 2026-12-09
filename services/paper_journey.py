@@ -1,9 +1,7 @@
 """Contextual links from a saved paper to reading, understanding and reproduction."""
-from html import escape
-
 import streamlit as st
 
-from services import paper_analysis, paper_service, reading, record_metadata, workbench_theme, zotero_import, zotero_local, zotero_pdf
+from services import paper_analysis, paper_reproduction, paper_service, reading, record_metadata, robot_paper_topics, workbench_theme, zotero_import, zotero_local, zotero_pdf
 
 @st.dialog("导入 Zotero",width="large")
 def _choose_destination(paper, targets):
@@ -20,6 +18,7 @@ def _choose_destination(paper, targets):
         st.caption("来源未提供直达 PDF，可选本机已有文件。")
     with st.expander("使用本机 PDF（可选）"):
         file = st.file_uploader("选择 PDF",type=["pdf"],key="zot-file-"+paper["arxiv_id"])
+    ris_download(paper, key_prefix="zot-dialog-ris-")
     st.caption("首次写入资料时 Zotero 会请求授权。PDF 附件包含多个写入步骤，选择「始终允许」可减少授权弹窗。")
     if st.button("导入文献并保存 PDF",type="primary",disabled=target is None):
         try:
@@ -107,7 +106,7 @@ def _model_settings(ident):
 
 def _analyze(paper):
     ident = paper["arxiv_id"]
-    result_key = "paper-analysis-result-" + ident
+    result_key = "paper-brief-result-" + ident
     config = _model_settings(ident)
     if configured := reading.endpoint(config):
         st.caption(f"生成时会将选中的公开论文材料发送到 {configured[0].hostname}。")
@@ -128,66 +127,54 @@ def _analyze(paper):
                                mime="text/markdown",key="prompt-"+ident)
 
     if result := st.session_state.get(result_key):
-        details, steps, pages, notice = result
+        details, pages, notice = result
         sources = "标题与摘要" if paper.get("summary") else "标题"
         if pages:
             sources += "、PDF 原文文字（页 " + "、".join(map(str,pages)) + "）"
         st.caption("AI 分析依据 · " + sources)
         if notice:
             st.caption(notice)
-        for label, field in (("研究问题","problem"),("解决方法","method")):
+        for label, field in (("研究什么","problem"),("用了什么方法","method"),("怎么验证","evaluation")):
             st.markdown("**"+label+"**")
             st.text(details[field])
-        st.markdown("**方法框图**")
-        if len(steps) >= 2:
-            boxes = [f'<span class="paper-method-step">{escape(step)}</span>' for step in steps]
-            st.html('<div class="paper-method-flow">'+'<span aria-hidden="true">→</span>'.join(boxes)+'</div>')
-            st.caption("AI 根据所选文字绘制的示意图")
-        else:
-            st.caption("当前资料不足以画出方法流程。")
-        st.text(details["figure"])
 
 
-def quick_actions(paper,zotero_key):
+def quick_actions(paper,zotero_key,topics,platforms):
     ident = paper["arxiv_id"]
     open_key = "paper-analysis-open-" + ident
     with st.container(key="paper-actions-"+ident,horizontal=True):
-        analysis_label = "收起 AI 分析" if st.session_state.get(open_key) else "AI 分析"
+        analysis_label = "收起分析" if st.session_state.get(open_key) else "分析论文"
         if st.button(analysis_label,key="paper-ai-"+ident,icon=":material/auto_awesome:"):
             st.session_state[open_key] = not st.session_state.get(open_key,False)
             st.rerun()
-        if paper.get("pdf_url"):
-            st.link_button("打开 PDF",paper["pdf_url"])
-        elif paper.get("url"):
-            st.link_button("查看原文",paper["url"])
         if zotero_key:
             st.link_button("在 Zotero 中精读","zotero://select/library/items/"+zotero_key)
         if st.button("导入 Zotero 精读",key="zot-import-"+ident,
                      help="先选择 Zotero 分类，再保存文献与 PDF 文件。"):
             _submit_import(paper)
+        if paper.get("url"):
+            st.link_button("查看原文",paper["url"])
     if st.session_state.get(open_key):
         with st.container(border=True):
-            _analyze(paper)
+            st.markdown("**论文简析**")
+            for label, matches in (("技术方向",topics),("机器人平台",platforms)):
+                if matches:
+                    clues = "；".join(f"{item.label}（{item.source}：{item.term}）" for item in matches[:3])
+                    st.text(f"{label} · {clues}")
+                else:
+                    st.caption(f"{label} · 从当前题摘无法判断")
+            excerpt = robot_paper_topics.abstract_excerpt(paper, topics)
+            st.caption("摘要原文片段" if excerpt else "来源暂无摘要")
+            if excerpt:
+                st.text(excerpt)
+            with st.expander("AI 简析与模型配置（可选）"):
+                _analyze(paper)
 
-def show(paper, zotero_key, routes, understandings, tasks):
+def show(paper, routes, understandings, tasks):
     ident = paper["arxiv_id"]
     title = paper["title"]
-    reading, insight, reproduce = st.tabs(["原文与精读", "我的理解", "复现路径"])
-
-    with reading:
-        with st.container(key="paper-links-"+ident,horizontal=True):
-            if paper.get("url") and paper.get("pdf_url"):
-                st.link_button("来源网页",paper["url"])
-            st.button("在本地提取 PDF 页码",key="paper-extract-"+ident,on_click=workbench_theme.navigate_to,
-                      args=("PDF 精读",{"paper_id":ident,"title":title,"source":paper["url"] or ""}))
-        with st.expander("更多 Zotero 导入选项"):
-            st.caption("Zotero 本机 API 位于「设置 → 高级 → 允许此计算机上的其他应用与 Zotero 通信」。")
-            if zotero_key:
-                st.code("zotero://select/library/items/"+zotero_key,language=None)
-            ris_download(paper)
-            st.caption("也可以在 Zotero 选择「文件 → 导入」并选中 RIS 文件。")
-
-    with insight:
+    paper_reproduction.show(paper, routes, tasks)
+    with st.expander("我的理解"):
         for note in understandings:
             st.button(note["title"],key=f"paper-note-{ident}-{note['id']}",
                       icon=":material/arrow_forward:",on_click=workbench_theme.navigate_to,
@@ -197,23 +184,3 @@ def show(paper, zotero_key, routes, understandings, tasks):
         st.button("写这篇论文的理解",key="paper-understand-"+ident, type="primary",
                   on_click=workbench_theme.navigate_to,args=("我的理解",{"paper_id":ident,"title":title}))
 
-    with reproduce:
-        for task in tasks:
-            st.button(task["title"],key=f"paper-task-{ident}-{task['id']}",
-                      icon=":material/arrow_forward:",on_click=workbench_theme.navigate_to,
-                      args=("项目复现",{"paper_id":ident,"record_id":task["id"]}))
-        if routes:
-            st.caption("以下仓库由摘要链接或 README 引用发现。是否为作者代码以及能否复现，需要查看仓库说明。")
-        else:
-            st.caption("目前未找到代码线索。可以先记录复现目标，找到仓库后再补链接。")
-        for repo, evidence in routes:
-            st.text(repo["name"])
-            workbench_theme.metadata(evidence)
-            with st.container(horizontal=True):
-                st.container(key="paper-repo-"+ident+"-"+repo["name"]).link_button("查看仓库",repo["url"])
-                st.button("用此仓库建复现任务",key="paper-reproduce-"+ident+"-"+repo["name"],
-                          on_click=workbench_theme.navigate_to,
-                          args=("项目复现",{"paper_id":ident, "title":"复现 · "+title,
-                                             "details":{"repo":repo["url"],"license":repo.get("license","")}}))
-        st.button("为这篇论文新建复现任务",key="paper-reproduce-"+ident,
-                  on_click=workbench_theme.navigate_to,args=("项目复现",{"paper_id":ident,"title":"复现 · "+title}))

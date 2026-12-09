@@ -41,7 +41,7 @@ class PaperJourneyTests(unittest.TestCase):
         with patch.dict(os.environ,{"AI4ROBOT_LLM_ENABLED":"1",
                                    "AI4ROBOT_LLM_URL":"http://127.0.0.1:12345/chat",
                                    "AI4ROBOT_LLM_MODEL":"test"}):
-            response = '{"problem":"识别果实（摘要）","method":"视觉引导（摘要）","steps":["识别果实","规划抓取"],"figure":"当前资料无法确认原图"}'
+            response = '{"problem":"识别果实（摘要）","method":"视觉引导（摘要）","evaluation":"当前资料未说明"}'
             with patch("services.reading.summarize",return_value=response) as model:
                 app = self.paper_page()
                 app.button(key="paper-ai-"+PAPER_ID).click().run()
@@ -52,7 +52,7 @@ class PaperJourneyTests(unittest.TestCase):
                 model.assert_called_once()
                 self.assertTrue(model.call_args.kwargs["consent"])
                 self.assertIn("视觉引导（摘要）",[item.value for item in app.text])
-                self.assertEqual(app.session_state["paper-analysis-result-"+PAPER_ID][1],["识别果实","规划抓取"])
+                self.assertEqual(app.session_state["paper-brief-result-"+PAPER_ID][0]["evaluation"],"当前资料未说明")
                 self.assertEqual(app.button(key="zot-import-"+PAPER_ID).label,"导入 Zotero 精读")
 
     def test_unconfigured_analysis_offers_prompt(self):
@@ -65,10 +65,10 @@ class PaperJourneyTests(unittest.TestCase):
 
     def test_public_pdf_failure_uses_abstract(self):
         with patch("services.zotero_pdf.download",side_effect=zotero_pdf.PDFUnavailable("test")), patch(
-            "services.reading.summarize",return_value='{"problem":"问题","method":"方法","steps":[],"figure":"未知"}'
+            "services.reading.summarize",return_value='{"problem":"问题","method":"方法","evaluation":"未知"}'
         ) as model:
-            _, steps, pages, notice = paper_analysis.generate(PAPER,include_pdf=True)
-        self.assertEqual((steps,pages),([],[]))
+            _, pages, notice = paper_analysis.generate(PAPER,include_pdf=True)
+        self.assertEqual(pages,[])
         self.assertIn("使用已有标题和摘要",notice)
         self.assertIn(PAPER["summary"],model.call_args.args[0])
 
@@ -108,6 +108,16 @@ class PaperJourneyTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.sidebar.radio[0].value,"文献阅读")
         self.assertIsNotNone(app.button(key=f"paper-note-{PAPER_ID}-{note['id']}"))
+
+    def test_retired_pdf_menu_selection_returns_to_paper_radar(self):
+        app = AppTest.from_file("app.py")
+        app.session_state["workbench_page"] = "PDF 精读"
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.sidebar.radio[0].value, "文献阅读")
+        self.assertEqual(len(app.sidebar.radio[0].options), 10)
+        self.assertNotIn("本地 PDF 精读", app.sidebar.radio[0].options)
+        self.assertEqual(app.button(key="zot-import-"+PAPER_ID).label, "导入 Zotero 精读")
 
     def test_reproduction_saves_code_and_paper(self):
         radar_store.save_repos([REPO])

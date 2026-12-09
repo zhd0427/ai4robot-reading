@@ -12,12 +12,12 @@ from services import paper_service, radar_store, research_records
 NAV_KEY = "workbench_page"
 PAGES = [
     "科研首页",
-    "文献阅读", "PDF 精读", "我的理解",
+    "文献阅读", "我的理解",
     "GitHub 项目", "项目复现", "实验管理",
     "产业新闻",
     "科研知识库", "科研日报周报", "计算节点管理",
 ]
-LABELS = {"文献阅读":"论文雷达", "PDF 精读":"本地 PDF 精读", "项目复现":"复现任务"}
+LABELS = {"文献阅读":"论文雷达", "项目复现":"复现任务", "产业新闻":"机器人资讯"}
 CONTEXT_KEY = "workbench_journey"
 STYLE = Path(__file__).resolve().parents[1] / "ui" / "workbench.css"
 
@@ -25,6 +25,9 @@ def apply():
     st.html("<style>" + STYLE.read_text(encoding="utf-8") + "</style>")
 
 def navigation():
+    if st.session_state.get(NAV_KEY, PAGES[0]) not in PAGES:
+        st.session_state[NAV_KEY] = "文献阅读"
+        clear_context()
     with st.sidebar:
         st.html(
             '<div class="lab-brand"><span class="lab-brand-mark" aria-hidden="true">R</span>'
@@ -80,9 +83,6 @@ def _local_stamp(raw):
     except (TypeError, ValueError):
         return "时间未知"
 
-def _paper_source(paper):
-    return "OpenAlex" if paper["arxiv_id"].startswith("openalex:") else "arXiv"
-
 def _paper_list(papers):
     rows = []
     for paper in papers[:4]:
@@ -95,7 +95,7 @@ def _paper_list(papers):
         heading = (f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer">{title}</a>'
                    if allowed else f"<strong>{title}</strong>")
         date = (paper.get("published") or "")[:10]
-        source = escape(_paper_source(paper))
+        source = escape(paper_service.source_name(paper["arxiv_id"]))
         rows.append(f"<li>{heading}<small>{source} · {escape(date or '日期未知')}</small></li>")
     if rows:
         st.html('<ul class="lab-list">' + "".join(rows) + "</ul>")
@@ -136,7 +136,7 @@ def dashboard():
     with st.container(key="dashboard-metrics"):
         columns = st.columns(4)
         for col, label, kind in zip(
-            columns, ("论文记录", "GitHub 仓库", "产业新闻", "实验记录"),
+            columns, ("论文记录", "GitHub 仓库", "机器人资讯", "实验记录"),
             ("paper", "project", "news", "experiment"),
         ):
             col.metric(label, values[kind])
@@ -145,7 +145,7 @@ def dashboard():
     for index, (name, description, label, destination) in enumerate((
         ("文献研究", "找论文 → 在 Zotero 精读 → 保存我的理解", "进入论文雷达", "文献阅读"),
         ("项目与复现", "找仓库 → 核查文档 → 建复现任务", "进入 GitHub 项目", "GitHub 项目"),
-        ("产业动态", "按来源和日期筛选 → 收藏值得回看的动态", "进入产业新闻", "产业新闻"),
+        ("机器人资讯", "查看政策、高校科研和企业动态", "进入机器人资讯", "产业新闻"),
     )):
         with paths[index]:
             with st.container(border=True,key=f"entry-path-{index}"):

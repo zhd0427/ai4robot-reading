@@ -13,20 +13,23 @@ def parse_feed(data):
         ident,version=m.groups(); version=int(version or 1)
         rows.append(dict(arxiv_id=ident,version=version,title=" ".join(e.findtext("a:title",default="",namespaces=NS).split()),authors=", ".join(x.findtext("a:name",default="",namespaces=NS) for x in e.findall("a:author",NS)),summary=" ".join(e.findtext("a:summary",default="",namespaces=NS).split()),published=e.findtext("a:published",default="",namespaces=NS),updated=e.findtext("a:updated",default="",namespaces=NS),categories=", ".join(x.get("term","") for x in e.findall("a:category",NS)),url=f"https://arxiv.org/abs/{ident}v{version}",pdf_url=f"https://arxiv.org/pdf/{ident}v{version}",doi=e.findtext("{http://arxiv.org/schemas/atom}doi",default="")))
     return rows
-def fetch(query,limit=30,retries=2,timeout=20):
+def fetch(query,limit=30,retries=2,timeout=20,*,start=0,latest=True):
     # A single Streamlit server serializes all requests; cache avoids repeated requests.
     with _lock:
-        key=(query.strip(),limit)
+        key=(query.strip(),limit,start,latest)
         cached=_cache.get(key)
         if cached and time.monotonic()-cached[0]<300: return [dict(row) for row in cached[1]]
-        rows=_fetch(query,limit,retries,timeout)
+        rows=_fetch(query,limit,retries,timeout,start=start,latest=latest)
         _cache[key]=(time.monotonic(),rows)
         return [dict(row) for row in rows]
 
-def _fetch(query,limit=30,retries=2,timeout=20):
+def _fetch(query,limit=30,retries=2,timeout=20,*,start=0,latest=True):
     global _last
     if not query.strip(): raise ValueError("请输入关键词")
-    url="https://export.arxiv.org/api/query?"+urllib.parse.urlencode({"search_query":"all:"+query,"start":0,"max_results":min(max(int(limit),1),100),"sortBy":"submittedDate","sortOrder":"descending"})
+    params = {"search_query": "all:" + query.strip(), "start": start,
+              "max_results": min(max(int(limit),1),100),
+              "sortBy": "submittedDate" if latest else "relevance", "sortOrder": "descending"}
+    url = "https://export.arxiv.org/api/query?" + urllib.parse.urlencode(params)
     for attempt in range(retries+1):
         delay=3-(time.monotonic()-_last)
         if delay>0: time.sleep(delay)

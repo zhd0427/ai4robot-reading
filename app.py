@@ -1,11 +1,9 @@
 import streamlit as st
-import json
 from html import escape
-from pathlib import Path
 from services import paper_service, paper_code, paper_journey, zotero_local, research_records, node_status
-from collectors import arxiv_collector, openalex_collector, github_collector
+from collectors import github_collector
 from services import radar_store, record_metadata, repo_evidence, workbench_ui, workbench_theme, summary_ui
-from services import cloud_runtime
+from services import cloud_runtime, paper_discovery, robot_paper_topics
 
 st.set_page_config(page_title="AI4Robot 科研工作台", page_icon="🤖", layout="wide")
 cloud_runtime.begin()
@@ -15,27 +13,14 @@ page = workbench_theme.navigation()
 if page == "科研首页":
     workbench_theme.dashboard()
 elif page == "文献阅读":
-    workbench_theme.page_header("论文与精读","论文雷达",
-        "先看一句话速览，感兴趣就点 AI 分析。需要精读或做笔记时，再导入 Zotero。")
+    workbench_theme.page_header("论文雷达","机器人论文分析",
+        "按技术方向找论文，快速看看它研究哪个环节、用了什么平台。")
     focus_paper = workbench_theme.journey(page).get("paper_id")
     paper_journey.show_import_feedback()
-    with st.container(border=True,key="paper-search"):
-        st.subheader("在线检索")
-        query_col, source_col, action_col = st.columns([3,1.15,1.1],vertical_alignment="bottom")
-        query = query_col.text_input("检索关键词","robot manipulation")
-        source = source_col.selectbox("搜索来源",["arXiv","OpenAlex"])
-        run_search = action_col.button("手动搜索",type="primary",width="stretch",icon=":material/search:")
-    if run_search:
-        try:
-            found=(arxiv_collector.fetch(query) if source == "arXiv" else openalex_collector.fetch(query)); paper_service.save_papers(found)
-            radar_store.log(source,"成功",len(found))
-            st.success(f"获取 {len(found)} 条，已按来源标识去重保存。")
-        except (ValueError, RuntimeError) as exc:
-            radar_store.log(source,"失败",0,type(exc).__name__)
-            st.error(f"刷新失败：{exc}")
+    search, topic = paper_discovery.search_panel()
     if cloud_runtime.is_public():
         with st.expander("Zotero 文献库"):
-            st.info("在线服务不能直连访客电脑上的 Zotero。请在论文来源页使用 Zotero Connector，或从论文详情下载 RIS。")
+            st.info("在线服务不能直连访客电脑上的 Zotero。请在论文来源页使用 Zotero Connector，或从导入入口下载 RIS。")
     else:
         with st.expander("Zotero 文献库 · 查询、读批注与手动关联"):
             st.caption("仅在点击搜索时访问本机 Zotero；需要先启动 Zotero 并启用本机 API。不会修改文献库。")
@@ -77,19 +62,19 @@ elif page == "文献阅读":
                         if st.form_submit_button("保存关联") and linked:
                             record_metadata.link_zotero(linked,item["key"])
                             st.success("已保存关联")
-    st.subheader("已保存论文")
-    directions = json.loads((Path(__file__).parent / "config/paper_keywords.json").read_text(encoding="utf-8"))
-    with st.container(border=True,key="paper-saved-filters"):
-        q_col, date_col, direction_col = st.columns([2,1,1.25])
-        keyword = q_col.text_input("搜索已保存论文",placeholder="题目、作者或摘要")
+    st.subheader("本次检索结果" if search is not None else "已保存论文")
+    with st.expander("筛选已显示结果"):
+        q_col, date_col = st.columns([2,1])
+        keyword = q_col.text_input("筛选当前结果" if search is not None else "搜索已保存论文",
+                                   placeholder="题目、作者或摘要")
         days = date_col.selectbox("日期",["全部","1 天","7 天","30 天"])
-        direction = direction_col.selectbox("研究方向（关键词规则，可能遗漏）",["全部",*directions])
         favorite_col, route_col = st.columns(2)
         favorites = favorite_col.checkbox("仅显示收藏")
         routes_only = route_col.checkbox("只看有代码线索或复现任务的论文")
     papers = paper_service.list_papers()
-    rows = paper_service.filter_papers(papers, keyword,
-        None if days == "全部" else int(days.split()[0]), direction, favorites)
+    rows = paper_service.filter_papers(search.select_papers(papers) if search is not None else papers, keyword,
+        None if days == "全部" else int(days.split()[0]), favorites=favorites)
+    rows = [row for row in rows if robot_paper_topics.matches_topic(row, topic)]
     if focus_paper:
         focused = next((item for item in papers if item["arxiv_id"] == focus_paper),None)
         if focused:
@@ -113,22 +98,27 @@ elif page == "文献阅读":
             continue
         entries.append((paper,linked,routes))
     workbench_theme.result_count(len(entries),"篇",total=len(papers))
-    visible = summary_ui.paginate(entries,"papers")
-    summaries = summary_ui.prepare("paper",[row for row,_,_ in visible],"paper")
+    # Reserve space for the cards above the pager that selects their contents.
+    paper_cards = st.container()
+    visible = summary_ui.paginate(entries,"papers",step_buttons=True)
     for row, linked, routes in visible:
         ident = row["arxiv_id"]
-        is_openalex = ident.startswith("openalex:")
+        source = paper_service.source_name(ident)
+        label = "预印本" if source == "arXiv" else paper_discovery.WORK_TYPES.get(row.get("work_type"), "")
         tag = "有复现任务" if linked.get("reproduction") else ("有代码线索" if routes else "")
-        with st.container(border=True,key="summary-paper-"+ident):
-            summary_ui.heading(row["title"],summaries[ident],"OpenAlex" if is_openalex else "arXiv",
+        topics, platforms = robot_paper_topics.classify(row)
+        direction_tag = "方向 · " + ("／".join(match.label for match in topics[:2]) or "待判断")
+        platform_tag = "平台 · " + "／".join(match.label for match in platforms[:2]) if platforms else ""
+        with paper_cards.container(border=True,key="summary-paper-"+ident):
+            summary_ui.heading(row["title"],None,source,label,row.get("venue", ""),direction_tag,platform_tag,
                 (row["published"] or "")[:10],row["reading_status"],tag,
                 "已收藏" if row["favorite"] else "")
-            paper_journey.quick_actions(row,zotero_links.get(ident))
-            with st.expander("论文详情、理解与复现",expanded=ident == focus_paper):
+            paper_journey.quick_actions(row,zotero_links.get(ident),topics,platforms)
+            with st.expander("论文详情与复现",expanded=ident == focus_paper):
                 st.text(row["authors"])
                 st.markdown("**来源摘要**")
                 st.html('<p class="paper-abstract">'+escape(row["summary"] or "来源未提供摘要。")+'</p>')
-                paper_journey.show(row,zotero_links.get(ident),routes,
+                paper_journey.show(row,routes,
                                    linked.get("understanding",[]),linked.get("reproduction",[]))
                 for match in related.get(row['arxiv_id'], []):
                     st.caption("关联来源（相同 DOI；版本关系需核实）：" + match['right_id'] + " · " + match['doi'])
@@ -141,12 +131,11 @@ elif page == "文献阅读":
                     if st.form_submit_button("保存"):
                         paper_service.update_state(row['arxiv_id'],fav,status,notes); st.success("已保存")
     if not entries: st.info("没有符合条件的论文。可以调整筛选，或搜索新的论文。")
+    summary_ui.scroll_after_next_page("papers")
 elif page == "产业新闻":
     workbench_ui.industry()
 elif page == "科研日报周报":
     workbench_ui.reports()
-elif page == "PDF 精读":
-    workbench_ui.pdf_reader(workbench_theme.journey(page))
 elif page == "计算节点管理":
     workbench_theme.page_header("实验与设备","计算节点","查看当前主机和已配置工作站的只读资源状态。")
     if cloud_runtime.is_public():
@@ -166,7 +155,7 @@ elif page == "GitHub 项目":
     with st.container(border=True,key="github-search"):
         query_col, button_col = st.columns([3,1],vertical_alignment="bottom")
         query = query_col.text_input("搜索关键词","robot manipulation")
-        run_search = button_col.button("搜索 GitHub",type="primary",width="stretch",icon=":material/search:")
+        run_search = button_col.button("搜索 GitHub",type="primary",width="stretch",key="github-project-search")
     if run_search:
         try:
             found = github_collector.fetch(query)
@@ -293,6 +282,8 @@ elif page in ("我的理解", "科研知识库", "项目复现", "实验管理")
             template = templates[kind]
             if context.get("source"):
                 template += "\n来源：" + context["source"] + "\n"
+            if kind == "reproduction" and context.get("hardware_notes"):
+                template += "\n## 复现硬件条件\n\n" + context["hardware_notes"] + "\n"
             content = st.text_area("Markdown 内容",value=template,height=220)
             details = workbench_ui.fields(kind,context.get("details",{}))
             attach_log = st.checkbox("将选中的日志附入此记录") if imported_log is not None else False

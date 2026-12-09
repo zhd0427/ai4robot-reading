@@ -50,7 +50,7 @@
 }
 [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) p { color:#effff5; font-weight:720; }
 [data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:focus-visible) { outline:2px solid #baf9d2; }
-[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:is(:nth-child(2),:nth-child(5),:nth-child(8),:nth-child(9)) {
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label:is(:nth-child(2),:nth-child(4),:nth-child(7),:nth-child(8)) {
   margin-top:1.30rem;
 }
 [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] label::before {
@@ -58,9 +58,9 @@
   font-size:.66rem; color:#a4bfb9; font-weight:680; letter-spacing:.045em;
 }
 [data-testid="stSidebar"] [role="radiogroup"] label:nth-child(2)::before { content:"论文与精读"; }
-[data-testid="stSidebar"] [role="radiogroup"] label:nth-child(5)::before { content:"代码与复现"; }
-[data-testid="stSidebar"] [role="radiogroup"] label:nth-child(8)::before { content:"产业情报"; }
-[data-testid="stSidebar"] [role="radiogroup"] label:nth-child(9)::before { content:"记录与工具"; }
+[data-testid="stSidebar"] [role="radiogroup"] label:nth-child(4)::before { content:"代码与复现"; }
+[data-testid="stSidebar"] [role="radiogroup"] label:nth-child(7)::before { content:"动态"; }
+[data-testid="stSidebar"] [role="radiogroup"] label:nth-child(8)::before { content:"记录与工具"; }
 [data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] { width:100%; }
 .st-key-entry-path-0,.st-key-entry-path-1,.st-key-entry-path-2 { background:var(--lab-card); }
 .lab-local {
@@ -124,6 +124,28 @@
 [data-testid="stMain"] button[kind="primary"] { background:#086758; border-color:#086758; color:#fff; }
 [data-testid="stMain"] button[kind="primary"]:hover { background:#094f45; border-color:#094f45; }
 [data-testid="stMain"] button:focus-visible { outline:2px solid #14816c; outline-offset:3px; }
+.st-key-github-project-search button p {
+  position:relative;
+  padding-inline-start:1.45em;
+}
+.st-key-github-project-search button p::before,
+.st-key-github-project-search button p::after {
+  position:absolute;
+  content:"";
+  box-sizing:border-box;
+  pointer-events:none;
+}
+.st-key-github-project-search button p::before {
+  width:.78em; height:.78em;
+  inset-inline-start:0; top:calc(50% - .46em);
+  border:.12em solid currentColor; border-radius:50%;
+}
+.st-key-github-project-search button p::after {
+  width:.45em; height:.12em;
+  inset-inline-start:.64em; top:calc(50% + .16em);
+  background:currentColor; border-radius:.08em;
+  transform:rotate(45deg); transform-origin:left center;
+}
 .lab-list { list-style:none; margin:0; padding:0; }
 .lab-list li { padding:.65rem 0; border-bottom:1px solid var(--lab-line); }
 .lab-list li:last-child { padding-bottom:.1rem; border-bottom:0; }

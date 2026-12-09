@@ -73,7 +73,7 @@ def report(days=1, now=None, path=None):
     groups = (
         ("论文（发布日期）",paper_service.list_papers(path),"published","title","url"),
         ("开源项目（首次采集）",radar_store.repos(path),"collected","name","url"),
-        ("产业动态（发布日期）",radar_store.news(path),"published","title","url"),
+        ("机器人资讯（发布日期）",radar_store.news(path),"published","title","url"),
         ("复现与实验进度（最后修改）",
          [r for r in research_records.list_records(path=path) if r["kind"] in ("experiment","reproduction")],
          "updated_at","title",None),
