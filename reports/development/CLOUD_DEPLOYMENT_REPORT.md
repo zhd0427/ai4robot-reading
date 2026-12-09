@@ -29,7 +29,25 @@
 - Streamlit AppTest：页面逻辑和表单检查，属于测试运行器，不等同于公网浏览器验收。
 - 模拟：模型传输、Zotero、SSH；本次未使用真实 API Key、未连接设备。
 - Docker：配置已提供，本机没有 Docker，未完成实际构建。
-- 云托管：待创建服务并验证实际公网地址；GitHub 源码发布、旧 Pages 停用结果在完成后补记。
+- 云托管：尚未创建并验证在线 Python 服务，没有可交付的公网工作台地址。
+
+## GitHub 发布与旧站停用：实际核验
+
+2026-12-09 已将完整源码发布到 `zhd0427/ai4robot-reading`，分支 `main`，源码提交 `0b88609add088821b749473a49ad6e2e1ae5baa7`。通过 GitHub REST 再次读取确认 84 个源码文件，包含 app.py、cloud_app.py、ui/workbench.css、services/cloud_runtime.py、requirements.txt 和 DEPLOYMENT.md。远端当前树中的旧 docs 静态站文件为 0；保留 Git 提交历史。
+
+GitHub Pages 配置已删除。实际核验 Pages API 返回 HTTP 404，旧站 `https://zhd0427.github.io/ai4robot-reading/` 返回 HTTP 404。此地址已退役，不再作为分享链接。
+
+本机云入口临时监听 18501，首页和 `/_stcore/health` 均返回 HTTP 200，健康正文为 ok；测试进程已停止。这仅是本机启动验收。
+
+没有上传私人数据库、PDF、笔记或密钥。公开报告不包含私人数据库的校验值。
+
+## 当前托管阻塞及接续
+
+已准备 Streamlit Community Cloud 部署源：仓库 `zhd0427/ai4robot-reading`，分支 `main`，入口 `cloud_app.py`，Python 3.13。
+
+本次浏览器清单显示托管标签页标题为 Sign in · Streamlit；两次尝试绑定该标签页分别在 30 秒、60 秒后超时并重置运行时，未能读取当前登录状态或创建服务。未绕过登录、OAuth 或权限要求。当前没有平台创建成功、构建日志或公网健康检查的证据。
+
+接续需在 `https://share.streamlit.io/` 完成托管账号登录及必要的 GitHub 授权，然后使用上述仓库、分支、入口创建应用。以平台实际分配的地址为准，完成构建并验证首页、健康端点及关键页面后，才能标记公网部署完成。源代码准备、单元测试和旧站退役均已完成。
 
 ## 存储限制
 
