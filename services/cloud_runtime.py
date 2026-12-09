@@ -24,7 +24,7 @@ def begin():
                                str(Path(tempfile.gettempdir()) / "ai4robot-public")))
     db.set_workspace_root(base / workspace)
     reading.set_session_model(st.session_state.get("paper-analysis-model-config"))
-    with st.sidebar.expander("在线工作区与备份", expanded=True):
+    with st.sidebar.expander("在线工作区与备份", expanded=False):
         st.caption("完整工作台 · 当前会话独立数据。页面重载、会话失效或服务重启后可能无法找回，请下载备份。")
         from services import workspace_transfer
         st.download_button("下载我的工作区备份", workspace_transfer.export_data(),
