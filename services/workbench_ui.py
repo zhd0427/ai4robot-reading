@@ -44,7 +44,7 @@ def industry():
             favorites = st.checkbox("仅收藏")
     now = datetime.now().astimezone()
     matches = []
-    for row in radar_store.news():
+    for row in workflow.rank_news(radar_store.news()):
         origin = sources.get(row["source"], {})
         if region != "全部" and origin.get("region") != region:
             continue
@@ -62,7 +62,9 @@ def industry():
     workbench_theme.result_count(len(matches))
     if not matches:
         st.info("暂无符合条件的新闻")
-    visible = summary_ui.paginate(matches,"news")
+    st.caption("排序依据：机器人主题相关性、来源类型和发布时间；来源未提供可比较的浏览量。")
+    limit = st.session_state.setdefault("news-visible-limit", 30)
+    visible = matches[:limit]
     summaries = summary_ui.prepare("news",visible,"news")
     for row in visible:
         ident = row["url"]
@@ -79,6 +81,16 @@ def industry():
                 if st.button("取消收藏" if row["favorite"] else "收藏",key="news-fav-"+row["url"]):
                     radar_store.favorite_news(row["url"],not row["favorite"])
                     st.rerun()
+    if st.button("再来一些", key="more-news"):
+        try:
+            with st.spinner("正在检查各来源的更多资讯"):
+                workflow.collect(news_only=True)
+            st.session_state["news-visible-limit"] = limit + 30
+            st.rerun()
+        except RuntimeError as error:
+            st.warning(str(error))
+    if limit > 30 and len(matches) <= limit:
+        st.caption("已显示当前可用资讯；各来源未必提供更多内容。")
 
 def show_results(results):
     if not results:

@@ -34,7 +34,7 @@ def favorite_news(url, state, path=None):
     with connect(path) as conn:
         conn.execute("UPDATE news_items SET favorite=? WHERE url=?", (int(state), url))
 
-def save_repos(rows, path=None):
+def save_repos(rows, path=None, *, explicit=False):
     with connect(path) as conn:
         conn.execute("BEGIN IMMEDIATE")
         for row in rows:
@@ -43,11 +43,20 @@ def save_repos(rows, path=None):
             conn.execute("""INSERT INTO repositories(id,details) VALUES(?,?)
                 ON CONFLICT(id) DO UPDATE SET details=excluded.details""",
                          (row["id"],json.dumps(details,ensure_ascii=False)))
+            if explicit:
+                conn.execute("INSERT OR IGNORE INTO explicitly_saved_repos(repo_id) VALUES (?)", (row["id"],))
 
 def repos(path=None):
     with connect(path) as conn:
         return [dict(json.loads(r["details"]), favorite=r["favorite"], collected=r["collected"])
                 for r in conn.execute("SELECT * FROM repositories ORDER BY favorite DESC, collected DESC")]
+
+def explicit_repos(path=None):
+    with connect(path) as conn:
+        return [dict(json.loads(r["details"]), favorite=r["favorite"], collected=r["collected"])
+                for r in conn.execute("""SELECT r.* FROM repositories r
+                    JOIN explicitly_saved_repos s ON s.repo_id=r.id
+                    ORDER BY r.favorite DESC, s.saved_at DESC""")]
 
 def favorite_repo(ident, state, path=None):
     with connect(path) as conn:

@@ -21,7 +21,7 @@ class PaperJourneyTests(unittest.TestCase):
         scope = patch.dict(os.environ,{"AI4ROBOT_DATA_ROOT":temp.name})
         scope.start()
         self.addCleanup(scope.stop)
-        paper_service.save_papers([PAPER])
+        paper_service.save_papers([PAPER], explicit=True)
 
     def paper_page(self):
         app = AppTest.from_file("app.py",default_timeout=12).run()

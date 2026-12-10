@@ -100,7 +100,7 @@ def _paper_list(papers):
     if rows:
         st.html('<ul class="lab-list">' + "".join(rows) + "</ul>")
     else:
-        st.html('<p class="lab-empty">还没有论文。在论文雷达中检索后，这里会显示最新收录的记录。</p>')
+        st.html('<p class="lab-empty">还没有待读论文。在论文雷达中点击「阅读这篇」后，这里会显示记录。</p>')
 
 def _reading_progress(papers):
     total = len(papers)
@@ -116,10 +116,10 @@ def _reading_progress(papers):
     st.html('<div class="lab-progress-list">' + "".join(rows) + "</div>")
 
 def dashboard():
-    papers = paper_service.list_papers()
+    papers = paper_service.list_explicit_papers()
     values = counts()
-    values["paper"] += len(papers)
-    values["project"] += len(radar_store.repos())
+    values["paper"] = len(papers)
+    values["project"] = len(radar_store.explicit_repos())
     values["news"] += len(radar_store.news())
     values["experiment"] += len(research_records.list_records("experiment"))
     runs = radar_store.runs()

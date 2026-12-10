@@ -10,7 +10,8 @@ TABLES = ("resources", "papers", "paper_identifiers", "repositories", "news_item
 MAX_BYTES = 20 * 1024 * 1024
 
 def export_data(path=None):
-    with closing(sqlite3.connect(paper_service.migrate(path))) as conn:
+    path = paper_service.migrate(path)
+    with closing(sqlite3.connect(path)) as conn:
         conn.row_factory = sqlite3.Row
         tables = {table: [dict(row) for row in conn.execute(f'SELECT * FROM "{table}"')]
                   for table in TABLES}
@@ -24,11 +25,12 @@ def import_data(raw, path=None):
         doc = json.loads(raw)
         if (not isinstance(doc, dict) or doc.get("format") != "ai4robot-workspace"
                 or doc.get("version") != 1 or not isinstance(doc.get("tables"), dict)
-                or set(doc["tables"]) != set(TABLES)):
+                or not set(doc["tables"]) <= set(TABLES)):
             raise ValueError
     except (ValueError, TypeError, UnicodeError, RecursionError):
         raise ValueError("请选择本工作台导出的有效 JSON 备份") from None
-    with closing(sqlite3.connect(paper_service.migrate(path))) as conn:
+    path = paper_service.migrate(path)
+    with closing(sqlite3.connect(path)) as conn:
         try:
             with conn:
                 conn.execute("BEGIN IMMEDIATE")
@@ -37,7 +39,7 @@ def import_data(raw, path=None):
                     raise ValueError("当前工作区已有数据，请先备份；只允许向空工作区恢复")
                 for table in TABLES:
                     columns = [row[1] for row in conn.execute(f'PRAGMA table_info("{table}")')]
-                    rows = doc["tables"][table]
+                    rows = doc["tables"].get(table, [])
                     if not isinstance(rows, list) or len(rows) > 20000:
                         raise ValueError("备份中的记录数量或格式无效")
                     for row in rows:

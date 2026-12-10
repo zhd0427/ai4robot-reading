@@ -104,7 +104,11 @@ class DiscoveryTests(unittest.TestCase):
             button("加载更多").click().run()
             self.assertFalse(app.exception)
             self.assertEqual(openalex.call_args.kwargs["page"], 2)
-            self.assertEqual(len(paper_service.list_papers()), 31)
+            self.assertEqual(len(paper_service.list_papers()), 0)
+            self.assertEqual(len(paper_service.list_explicit_papers()), 0)
+            app.button(key="save-paper-openalex:W1").click().run()
+            self.assertEqual(len(paper_service.list_papers()), 1)
+            self.assertEqual(len(paper_service.list_explicit_papers()), 1)
             arxiv.assert_called_once()
 
         next(r for r in app.radio if r.label == "检索方式").set_value("按期刊浏览").run()
@@ -114,4 +118,4 @@ class DiscoveryTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertEqual(crossref.call_args.args[:2], ("T-RO", ""))
             self.assertTrue(any("Crossref · 本次已获取 1 条" in item.value for item in app.caption))
-            self.assertIsNotNone(app.button(key="paper-understand-crossref:10.1234/example"))
+            self.assertIsNotNone(app.button(key="save-paper-crossref:10.1234/example"))

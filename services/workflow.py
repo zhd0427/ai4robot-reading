@@ -6,9 +6,43 @@ import os
 import sqlite3
 import time
 import uuid
+import threading
 from urllib.parse import urlsplit
 from collectors import arxiv_collector, openalex_collector, github_collector, rss_collector
 from services import paper_service, radar_store, research_records
+
+def refresh_daily(path, day=None):
+    """Start at most one daily collection for this database, without blocking the UI."""
+    day = day or datetime.now().astimezone().date().isoformat()
+    with radar_store.connect(path) as conn:
+        claimed = conn.execute("INSERT OR IGNORE INTO daily_news_refresh VALUES (?, 'running')", (day,)).rowcount
+    if not claimed:
+        return False
+    def run():
+        try:
+            results = collect(news_only=True, path=path)
+            ok = any(status == "成功" for _, status, _, _ in results)
+        except Exception:
+            ok = False
+        with radar_store.connect(path) as conn:
+            conn.execute("UPDATE daily_news_refresh SET status=? WHERE day=?", ("success" if ok else "failed", day))
+    threading.Thread(target=run, daemon=True, name="ai4robot-daily-news").start()
+    return True
+
+def rank_news(rows):
+    """Rank by robot relevance, source type and date; sources do not supply view counts."""
+    sources = {source["id"]: source for source in rss_collector.sources()}
+    priority = {"高校与科研": 2, "政府与政策": 2, "企业与行业": 1}
+    def key(row):
+        try:
+            published = datetime.fromisoformat(row.get("published") or "")
+            stamp = published.replace(tzinfo=published.tzinfo or timezone.utc).timestamp()
+        except (ValueError, TypeError, OverflowError):
+            stamp = 0
+        return (int(stamp // (7 * 86400)),
+                row.get("category") not in ("其他", "other", ""),
+                priority.get(sources.get(row.get("source"), {}).get("kind"), 0), stamp)
+    return sorted(rows, key=key, reverse=True)
 
 @contextmanager
 def lease(path=None):
@@ -71,17 +105,19 @@ def report(days=1, now=None, path=None):
     report_lines = [f"# 科研{'日报' if days == 1 else '周报'} · {now.date()}", "",
                     f"统计范围 {first.isoformat(timespec='minutes')} 至 {last.isoformat(timespec='minutes')}。"]
     groups = (
-        ("论文（发布日期）",paper_service.list_papers(path),"published","title","url"),
-        ("开源项目（首次采集）",radar_store.repos(path),"collected","name","url"),
-        ("机器人资讯（发布日期）",radar_store.news(path),"published","title","url"),
+        ("论文（发布日期）",paper_service.list_explicit_papers(path),"published","title","url"),
+        ("开源项目（首次采集）",radar_store.explicit_repos(path),"collected","name","url"),
+        ("机器人资讯（发布日期）",rank_news(radar_store.news(path)),"published","title","url"),
         ("复现与实验进度（最后修改）",
          [r for r in research_records.list_records(path=path) if r["kind"] in ("experiment","reproduction")],
          "updated_at","title",None),
     )
     papers = {p["arxiv_id"]: p["url"] for p in groups[0][1]}
+    remaining = 30
     for title, entries, timestamp, label, link in groups:
         report_lines += ["", "## " + title]
-        matched = [r for r in entries if _dated(r.get(timestamp),first,last)]
+        matched = [r for r in entries if _dated(r.get(timestamp),first,last)][:remaining]
+        remaining -= len(matched)
         if not matched:
             report_lines.append("此时间段暂无记录。")
         for row in matched:
@@ -89,7 +125,7 @@ def report(days=1, now=None, path=None):
             url = row.get(link, "") if link else papers.get(row.get("paper_id"), "")
             suffix = f" — <{url}>" if url and urlsplit(url).scheme in ("http","https") else ""
             report_lines.append(f"- {name}{suffix}")
-    todo = [r for r in paper_service.list_papers(path) if r["favorite"] and r["reading_status"] != "已读"]
+    todo = [r for r in paper_service.list_explicit_papers(path) if r["favorite"] and r["reading_status"] != "已读"][:remaining]
     report_lines += ["", "## 待办线索"]
     report_lines.extend(f"- 待读收藏 · {' '.join(row['title'].split())}" for row in todo[:10])
     if not todo:

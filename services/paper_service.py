@@ -7,7 +7,7 @@ from datetime import datetime,timezone
 import db
 from services import schema_v4
 
-LATEST_VERSION = 5
+LATEST_VERSION = 6
 def migrate(path=None):
     path = Path(path) if path is not None else db.database_path()
     db.init_db(path)
@@ -57,6 +57,15 @@ def _upgrade(conn, version):
             kind TEXT NOT NULL, item_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
             text TEXT NOT NULL, origin TEXT NOT NULL,
             updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(kind,item_id))""")
+    elif version == 6:
+        conn.execute("""CREATE TABLE IF NOT EXISTS explicitly_saved_papers (
+            paper_id TEXT PRIMARY KEY REFERENCES papers(arxiv_id),
+            saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS explicitly_saved_repos (
+            repo_id TEXT PRIMARY KEY REFERENCES repositories(id),
+            saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS daily_news_refresh (
+            day TEXT PRIMARY KEY, status TEXT NOT NULL)""")
 
 def normalize_doi(value):
     value=unquote((value or '').strip()).lower()
@@ -70,7 +79,7 @@ def source_name(paper_id):
         return "Crossref"
     return "arXiv"
 
-def save_papers(rows,path=None):
+def save_papers(rows,path=None,*,explicit=False):
     with closing(sqlite3.connect(migrate(path),timeout=10)) as c, c:
         for row in rows:
             previous=c.execute("SELECT version FROM papers WHERE arxiv_id=?",(row["arxiv_id"],)).fetchone()
@@ -78,6 +87,8 @@ def save_papers(rows,path=None):
             if previous is not None and row["version"] < previous[0]:
                 continue
             ident = row["arxiv_id"]
+            if explicit:
+                c.execute("INSERT OR IGNORE INTO explicitly_saved_papers(paper_id) VALUES (?)", (ident,))
             fields = {"doi": normalize_doi(row.get("doi")), "venue": row.get("venue"),
                       "work_type": row.get("work_type")}
             for kind, value in fields.items():
@@ -94,6 +105,12 @@ def list_papers(path=None):
             if ident in papers:
                 papers[ident][kind] = value
         return list(papers.values())
+
+def list_explicit_papers(path=None):
+    papers = list_papers(path)
+    with closing(sqlite3.connect(migrate(path))) as c:
+        ids = {row[0] for row in c.execute("SELECT paper_id FROM explicitly_saved_papers")}
+    return [paper for paper in papers if paper["arxiv_id"] in ids]
 def update_state(ident,favorite,status,notes,path=None):
     if status not in ("待读","阅读中","已读"): raise ValueError("无效状态")
     with closing(sqlite3.connect(migrate(path),timeout=10)) as c, c:

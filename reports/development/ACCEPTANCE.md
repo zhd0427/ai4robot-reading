@@ -8,7 +8,7 @@ Windows · 2026-12-08。测试及采集均使用临时数据根。
 | 自动测试 | `.venv\Scripts\python.exe -m unittest discover -s tests -v`：34 通过，0 失败 |
 | Windows 服务 | 本机 127.0.0.1:8501 临时启动，`/_stcore/health` 返回 HTTP 200 ok |
 | 浏览器 | 隔离库、独立端口。首页统计、新闻详情与收藏反馈、理解图正文、日报切换周报通过 |
-| 应用测试 | 11 个页面加载。新闻及仓库收藏、保存复现候选、新建笔记通过 |
+| 应用测试 | 10 个页面加载。新闻及仓库收藏、保存复现候选、新建笔记通过 |
 | 真实批次 | query=lerobot。arXiv 20、OpenAlex 20、GitHub 15、The Robot Report 15、IEEE 30、NVIDIA 100。新闻 145 唯一记录、6 条日志。生成 Markdown 周报 |
 | GitHub 文档 | 从公开 API 读取 huggingface/lerobot README，提取安装、数据、权重、评测四类线索 |
 | 备份恢复 | 对真实用户库的只读备份副本完成 v1 → v4 迁移，原有记录数保留，原文件 SHA-256 不变。独立恢复副本可读写，未覆盖原库 |

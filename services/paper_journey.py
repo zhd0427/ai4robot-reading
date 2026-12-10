@@ -139,7 +139,7 @@ def _analyze(paper):
             st.text(details[field])
 
 
-def quick_actions(paper,zotero_key,topics,platforms):
+def quick_actions(paper,zotero_key,topics,platforms,*,saved=True):
     ident = paper["arxiv_id"]
     open_key = "paper-analysis-open-" + ident
     with st.container(key="paper-actions-"+ident,horizontal=True):
@@ -149,7 +149,7 @@ def quick_actions(paper,zotero_key,topics,platforms):
             st.rerun()
         if zotero_key:
             st.link_button("在 Zotero 中精读","zotero://select/library/items/"+zotero_key)
-        if st.button("导入 Zotero 精读",key="zot-import-"+ident,
+        if saved and st.button("导入 Zotero 精读",key="zot-import-"+ident,
                      help="先选择 Zotero 分类，再保存文献与 PDF 文件。"):
             _submit_import(paper)
         if paper.get("url"):

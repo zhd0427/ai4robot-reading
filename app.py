@@ -4,9 +4,14 @@ from services import paper_service, paper_code, paper_journey, zotero_local, res
 from collectors import github_collector
 from services import radar_store, record_metadata, repo_evidence, workbench_ui, workbench_theme, summary_ui
 from services import cloud_runtime, paper_discovery, robot_paper_topics
+import os
+import db
+from services import workflow
 
 st.set_page_config(page_title="AI4Robot 科研工作台", page_icon="🤖", layout="wide")
 cloud_runtime.begin()
+if not cloud_runtime.is_public() and os.environ.get("AI4ROBOT_DAILY_REFRESH", "1") == "1":
+    workflow.refresh_daily(db.database_path())
 workbench_theme.apply()
 page = workbench_theme.navigation()
 
@@ -35,7 +40,7 @@ elif page == "文献阅读":
                 except (ValueError,RuntimeError) as exc:
                     st.session_state.pop("zotero_matches",None)
                     st.warning(str(exc))
-            saved_papers = paper_service.list_papers()
+            saved_papers = paper_service.list_explicit_papers()
             paper_by_id = {p["arxiv_id"]:p["title"] for p in saved_papers}
             for item in st.session_state.get("zotero_matches", []):
                 st.text(f"{item['title']} · {item['authors']} · {item['date']}")
@@ -71,8 +76,11 @@ elif page == "文献阅读":
         favorite_col, route_col = st.columns(2)
         favorites = favorite_col.checkbox("仅显示收藏")
         routes_only = route_col.checkbox("只看有代码线索或复现任务的论文")
-    papers = paper_service.list_papers()
-    rows = paper_service.filter_papers(search.select_papers(papers) if search is not None else papers, keyword,
+    papers = paper_service.list_explicit_papers()
+    saved_ids = {paper["arxiv_id"] for paper in papers}
+    historical = search is None and st.checkbox("查看历史采集（未加入待读）")
+    historical_papers = [p for p in paper_service.list_papers() if p["arxiv_id"] not in saved_ids] if historical else []
+    rows = paper_service.filter_papers(search.select_papers(papers) if search is not None else (historical_papers if historical else papers), keyword,
         None if days == "全部" else int(days.split()[0]), favorites=favorites)
     rows = [row for row in rows if robot_paper_topics.matches_topic(row, topic)]
     if focus_paper:
@@ -92,7 +100,7 @@ elif page == "文献阅读":
     for row in rows:
         ident = row["arxiv_id"]
         linked = records_by_paper.get(ident,{})
-        paper = dict(row,doi=doi_map.get(ident,""))
+        paper = dict(row,doi=doi_map.get(ident) or row.get("doi", ""))
         routes = paper_code.code_routes(paper,repositories)
         if routes_only and not (routes or linked.get("reproduction") or ident == focus_paper):
             continue
@@ -113,6 +121,16 @@ elif page == "文献阅读":
             summary_ui.heading(row["title"],None,source,label,row.get("venue", ""),direction_tag,platform_tag,
                 (row["published"] or "")[:10],row["reading_status"],tag,
                 "已收藏" if row["favorite"] else "")
+            if ident not in saved_ids:
+                if st.button("阅读这篇", key="save-paper-"+ident):
+                    paper_service.save_papers([row], explicit=True)
+                    st.rerun()
+                st.caption("加入待读后可添加笔记、导入 Zotero 和创建复现任务。")
+                paper_journey.quick_actions(row,None,topics,platforms,saved=False)
+                with st.expander("论文摘要"):
+                    st.text(row["authors"])
+                    st.text(row["summary"] or "来源未提供摘要。")
+                continue
             paper_journey.quick_actions(row,zotero_links.get(ident),topics,platforms)
             with st.expander("论文详情与复现",expanded=ident == focus_paper):
                 st.text(row["authors"])
@@ -159,16 +177,25 @@ elif page == "GitHub 项目":
     if run_search:
         try:
             found = github_collector.fetch(query)
-            radar_store.save_repos(found)
+            st.session_state["github-search-results"] = found
             radar_store.log("GitHub","成功",len(found))
             st.success(f"获取 {len(found)} 条")
         except (ValueError,RuntimeError) as exc:
             radar_store.log("GitHub","失败",0,type(exc).__name__)
             st.error(str(exc))
-    repo_keyword = st.text_input("筛选已保存仓库").casefold()
+    saved_repositories = radar_store.explicit_repos()
+    saved_repo_ids = {repo["id"] for repo in saved_repositories}
+    if "github-search-results" in st.session_state:
+        repo_scope = st.radio("查看仓库", ("搜索结果", "我的仓库", "历史采集"), horizontal=True)
+    else:
+        repo_scope = st.radio("查看仓库", ("我的仓库", "历史采集"), horizontal=True)
+    repo_keyword = st.text_input("筛选当前仓库").casefold()
     only_favorite = st.checkbox("仅显示已收藏仓库")
-    repositories = [r for r in radar_store.repos() if repo_keyword in (r["name"]+" "+r["description"]).casefold()
-                    and (not only_favorite or r["favorite"])]
+    source_repos = (st.session_state.get("github-search-results", []) if repo_scope == "搜索结果" else
+                    [r for r in radar_store.repos() if r["id"] not in saved_repo_ids] if repo_scope == "历史采集" else saved_repositories)
+    saved_repo_map = {repo["id"]: repo for repo in saved_repositories}
+    repositories = [saved_repo_map.get(r["id"], dict(r, favorite=0)) for r in source_repos if repo_keyword in (r["name"]+" "+r["description"]).casefold()
+                    and (not only_favorite or saved_repo_map.get(r["id"], {}).get("favorite"))]
     workbench_theme.result_count(len(repositories),"个仓库")
     saved_papers = paper_service.list_papers()
     doi_map = paper_service.doi_by_paper()
@@ -185,6 +212,14 @@ elif page == "GitHub 项目":
             summary_ui.heading(repo["name"],summaries[ident],repo["language"],
                 f"★ {repo['stars']:,}",repo["license"],repo["updated"][:10],
                 "已收藏" if repo["favorite"] else "")
+            if ident not in saved_repo_ids:
+                if st.button("复现", key="save-repo-"+ident):
+                    radar_store.save_repos([repo], explicit=True)
+                    st.rerun()
+                if repo["url"]:
+                    st.link_button("打开仓库", repo["url"])
+                st.text(repo["description"])
+                continue
             with st.expander("仓库文档与复现"):
                 st.text(repo["description"])
                 if repo["url"]:

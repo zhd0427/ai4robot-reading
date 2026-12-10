@@ -63,18 +63,18 @@ class Search:
                     radar_store.log(source, "失败", 0, type(error).__name__)
                     self.errors[source] = str(error)
                     continue
-                paper_service.save_papers(found)
                 radar_store.log(source, "成功", len(found))
                 ids = self.results.setdefault(source, {})
-                ids.update(dict.fromkeys(row["arxiv_id"] for row in found))
+                ids.update((row["arxiv_id"], row) for row in found)
                 if len(found) == PAGE_SIZE:
                     self.next_pages[source] = page + 1
 
     def select_papers(self, papers):
-        by_id = {paper["arxiv_id"]: paper for paper in papers}
+        saved = {paper["arxiv_id"]: paper for paper in papers}
+        found = {ident: row for source in self.results.values() for ident, row in source.items()}
         ids = dict.fromkeys(ident for rank in zip_longest(*self.results.values())
-                            for ident in rank if ident in by_id)
-        rows = [by_id[ident] for ident in ids]
+                            for ident in rank if ident in found)
+        rows = [saved.get(ident, dict(found[ident], favorite=0, reading_status="待读", notes="")) for ident in ids]
         return sorted(rows, key=lambda paper: paper.get("published") or "", reverse=True) if self.latest else rows
 
 

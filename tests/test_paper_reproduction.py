@@ -27,7 +27,7 @@ class ReproductionTests(unittest.TestCase):
                                      "AI4ROBOT_LLM_ENABLED": "0"})
         env.start()
         self.addCleanup(env.stop)
-        paper_service.save_papers([PAPER])
+        paper_service.save_papers([PAPER], explicit=True)
 
     def open_paper(self):
         app = AppTest.from_file("app.py").run()
